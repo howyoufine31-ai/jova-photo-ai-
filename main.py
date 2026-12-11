@@ -1,16 +1,19 @@
-import os
+import os, io, threading
 import telebot
 from PIL import Image
-import io
 import google.generativeai as genai
+from flask import Flask
 
-TELEGRAM_TOKEN = "তোমার_Telegram_Bot_Token_এখানে"
-GEMINI_KEY = "তোমার_Gemini_API_Key_এখানে"
-
+TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN")
+GEMINI_KEY = os.getenv("GEMINI_API_KEY")
 bot = telebot.TeleBot(TELEGRAM_TOKEN)
 genai.configure(api_key=GEMINI_KEY)
 model = genai.GenerativeModel("gemini-2.5-flash-image")
 user_photos = {}
+app = Flask(__name__)
+@app.route('/')
+def home():
+    return "Bot is running!"
 
 @bot.message_handler(commands=['start'])
 def start(m):
@@ -40,8 +43,15 @@ def edit_photo(m):
             bot.send_photo(m.chat.id, out_img, caption="হইয়া গেছে! 😍")
         else:
             bot.reply_to(m, "এইবার এডিট হয় নাই, আবার চেষ্টা করো।")
-    except:
+    except Exception as e:
+        print(e)
         bot.reply_to(m, "একটু সমস্যা হইছে, আবার চেষ্টা করো।")
 
-print("Bot চালু...")
-bot.polling()
+def run_flask():
+    port = int(os.environ.get("PORT", 10000))
+    app.run(host="0.0.0.0", port=port)
+
+if __name__ == "__main__":
+    threading.Thread(target=run_flask, daemon=True).start()
+    print("Bot চালু...")
+    bot.polling()
