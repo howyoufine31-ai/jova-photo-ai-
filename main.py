@@ -28,6 +28,7 @@ import logging
 import os
 import threading
 from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import telebot
 from google import genai
@@ -41,7 +42,10 @@ logging.basicConfig(
 )
 logger = logging.getLogger("jova-photo-ai")
 
-TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+TELEGRAM_BOT_TOKEN = (
+    os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    or os.getenv("TELEGRAM_TOKEN", "").strip()
+)
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_IMAGE_MODEL = os.getenv(
     "GEMINI_IMAGE_MODEL", "gemini-nano-banana-2.1"
@@ -476,8 +480,40 @@ def text_message(message: telebot.types.Message) -> None:
     process_instruction(message, instruction, state.current_image)
 
 
+class HealthHandler(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:  # noqa: N802 - required by BaseHTTPRequestHandler
+        body = b"Jova Photo AI is running"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format: str, *args) -> None:
+        return
+
+
+def start_health_server() -> None:
+    """Open Render's web port while Telegram polling runs in this process."""
+    port_text = os.getenv("PORT", "").strip()
+    if not port_text:
+        return
+
+    try:
+        port = int(port_text)
+    except ValueError:
+        logger.warning("Ignoring invalid PORT value")
+        return
+
+    server = ThreadingHTTPServer(("0.0.0.0", port), HealthHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    logger.info("Health server listening on port %s", port)
+
+
 def main() -> None:
     logger.info("Starting Jova Photo AI with model %s", GEMINI_IMAGE_MODEL)
+    start_health_server()
 
     # Polling and webhook cannot run at the same time for one bot.
     try:
